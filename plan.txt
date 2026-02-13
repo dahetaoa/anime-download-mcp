@@ -1,0 +1,90 @@
+# Plan: Anime Garden to QBittorrent MCP Tool / 动漫花园到 QBittorrent MCP 工具计划
+
+This plan outlines the steps to create an MCP server that integrates Anime Garden (search) and QBittorrent (download), ensuring that magnet links are handled internally and not exposed to the caller.
+本计划概述了创建一个集成动漫花园（搜索）和 QBittorrent（下载）的 MCP 服务器的步骤，确保磁力链接在内部处理，不对调用者暴露。
+
+## Phase 1: Research & Documentation Gathering / 第一阶段：研究与文档收集
+
+**Instructions for the AI Developer:**
+**给 AI 开发者的指令：**
+
+1.  **MCP Development Documentation**:
+    *   Use `mcp_context7_resolve-library-id` to find `mcp` or `model-context-protocol` related libraries.
+    *   Use `mcp_context7_query-docs` to understand how to build a generic MCP server in Python.
+    *   **Context7 Constraint**: You must query MCP docs first to ensure adherence to the latest standards.
+    *   **Context7 约束**：必须首先查询 MCP 文档以确保符合最新标准。
+
+2.  **QBittorrent API**:
+    *   Use `mcp_context7_resolve-library-id` for `qbittorrent-api`.
+    *   Use `mcp_context7_query-docs` to learn connection, authentication, and adding torrents via magnet links.
+    *   ensure you understand how to use `qbittorrent-api` correctly.
+
+3.  **Anime Garden API (动漫花园 API)**:
+    *   Analyze `https://animes.garden/docs/api` (and `api.http` if available).
+    *   Identify the endpoint to **search** resources (to get IDs and metadata).
+    *   Identify the endpoint to **fetch resource details** by ID (to retrieve the magnet link internally).
+    *   **Goal**: Ensure we can map `Resource ID` -> `Magnet Link`.
+
+## Phase 2: Project Setup / 第二阶段：项目设置
+
+1.  **Initialize Project**:
+    *   Create directory `anime-download-mcp`.
+    *   Setup Python environment (`uv` or `venv`).
+    *   Install: `mcp`, `qbittorrent-api`, `httpx`.
+
+2.  **Configuration**:
+    *   `QB_URL`, `QB_USERNAME`, `QB_PASSWORD`.
+    *   `ANIME_GARDEN_API_BASE` (default: `https://api.animes.garden`).
+
+## Phase 3: Tool Implementation / 第三阶段：工具实现
+
+### Tool 1: `search_anime`
+*   **Description**: Search for anime resources. Returns metadata and Reference IDs. **Does NOT return magnet links.**
+*   **描述**：搜索动漫资源。返回元数据和资源 ID。**不返回磁力链接**。
+*   **Input**: `query` (string)
+*   **Logic**:
+    *   Call Anime Garden Search API.
+    *   **Output**: List of objects containing:
+        *   `id`: The unique identifier for the resource.
+        *   `title`: Resource title.
+        *   `fansub`: Fansub group / Publisher name (字幕组/发布者).
+        *   `description`: Brief description or type.
+        *   `size`: File size.
+        *   `date`: Publish date.
+    *   **Filter**: Remove `magnet` or `download_url` fields from the output presented to the user.
+
+### Tool 2: `download_anime`
+*   **Description**: Download anime by Resource ID. The MCP server resolves the ID to a magnet link internally.
+*   **描述**：通过资源 ID 下载动漫。MCP 服务器在内部将 ID 解析为磁力链接。
+*   **Input**: `resource_id` (string)
+*   **Logic**:
+    1.  **Resolve**: Call Anime Garden API with `resource_id` to get the full details, specifically the **magnet link**.
+    2.  **Download**: Authenticate with QBittorrent and call `torrents_add(urls=magnet_link)`.
+    3.  **Return**: "Download started for [Title]" or error message.
+
+### Tool 3: `list_download_progress`
+*   **Description**: Check the progress of current active downloads on the QBittorrent server. Useful for confirming if a download has started successfully.
+*   **描述**：检查 QBittorrent 服务器上当前正在下载的任务进度。用于确认下载是否成功启动。
+*   **Input**: None (or optional `filter` like 'downloading', 'all').
+*   **Logic**:
+    1.  Authenticate with `qbittorrentapi.Client`.
+    2.  Call `torrents_info(status_filter='downloading')` (or similar method based on API docs).
+    3.  **Return**: List of objects containing:
+        *   `name`: Torrent name.
+        *   `progress`: Percentage (e.g., 45.2%).
+        *   `state`: Current state (e.g., downloading, stalled).
+        *   `dlspeed`: Download speed.
+        *   `eta`: Estimated time of arrival.
+
+## Phase 4: Execution / 第四阶段：执行
+
+1.  Create `server.py`.
+2.  Implement `search_anime` ensuring data sanitization (no magnets to user).
+3.  Implement `download_anime` with the two-step logic (Fetch Detail -> Add to QB).
+4.  Test flow: Search -> Get ID -> Download(ID).
+
+---
+
+**Note to AI**: Follow the documentation research order: MCP Docs -> QB Docs -> API Analysis.
+**给 AI 的注意**：遵循文档研究顺序：MCP 文档 -> QB 文档 -> API 分析。
+

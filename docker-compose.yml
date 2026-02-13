@@ -1,0 +1,17 @@
+services:
+  anime-download-mcp:
+    image: dahetao/anime-download-mcp:latest
+    container_name: anime-download-mcp
+    restart: unless-stopped
+    environment:
+      QB_URL: "http://host.docker.internal:8080"
+      # qBittorrent 地址，默认使用 host.docker.internal 访问宿主机
+      QB_USERNAME: "admin"
+      # qBittorrent 用户名
+      QB_PASSWORD: "adminadmin"
+      # qBittorrent 密码
+    ports:
+      - "8000:8080"
+    extra_hosts:
+      # 兼容 Linux：允许容器通过 host.docker.internal 访问宿主机服务
+      - "host.docker.internal:host-gateway"
